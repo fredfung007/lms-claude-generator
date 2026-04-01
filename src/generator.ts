@@ -131,6 +131,19 @@ async function* miniMaxStream(
   }
 }
 
+/** Convert LM Studio tool definitions to OpenAI function-tool descriptors. */
+function toOpenAITools(ctl: GeneratorController): ChatCompletionTool[] | undefined {
+  const tools = ctl.getToolDefinitions().map<ChatCompletionTool>(t => ({
+    type: "function",
+    function: {
+      name: t.function.name,
+      description: t.function.description,
+      parameters: t.function.parameters ?? {},
+    },
+  }));
+  return tools.length ? tools : undefined;
+}
+
 async function generateMiniMax(
   ctl: GeneratorController,
   history: Chat,
