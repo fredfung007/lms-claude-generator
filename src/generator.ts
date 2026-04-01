@@ -191,6 +191,147 @@ async function consumeStream(stream: AsyncIterable<any>, ctl: GeneratorControlle
 }
 
 /* -------------------------------------------------------------------------- */
+/*                            MiniMax handler                                  */
+/* -------------------------------------------------------------------------- */
+
+interface MiniMaxStreamChunk {
+  type: "content_block_start" | "content_block_delta" | "message_delta" | "message_stop";
+  index?: number;
+  content_block?: {
+    type: "thinking" | "text" | "tool_use";
+    text?: string;
+    thinking?: string;
+    name?: string;
+    input?: string;
+  };
+  delta?: {
+    text?: string;
+    thinking?: string;
+  };
+  usage?: {
+    output_tokens: number;
+  };
+}
+
+async function* miniMaxStream(
+  response: Response,
+  ctl: GeneratorController,
+): AsyncGenerator<void, void, unknown> {
+  const reader = response.body?.getReader();
+  if (!reader) {
+    throw new Error("No response body");
+  }
+
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  ctl.onAborted(() => {
+    reader.cancel();
+  });
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split("\n");
+      buffer = lines.pop() ?? "";
+
+      for (const line of lines) {
+        if (line.startsWith("data: ")) {
+          const data = line.slice(6);
+          if (data === "[DONE]") {
+            console.info("MiniMax stream completed");
+            return;
+          }
+          try {
+            const chunk: MiniMaxStreamChunk = JSON.parse(data);
+
+            // Only forward text content, skip thinking blocks
+            if (chunk.type === "content_block_delta") {
+              if (chunk.delta?.text) {
+                ctl.fragmentGenerated(chunk.delta.text);
+              }
+            }
+          } catch (e) {
+            console.warn("Failed to parse MiniMax chunk:", data);
+          }
+        }
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+async function generateMiniMax(
+  ctl: GeneratorController,
+  history: Chat,
+  apiKey: string,
+  model: string,
+  overrideBaseUrl: string,
+) {
+  // Build messages in Anthropic format
+  const messages: Array<{ role: string; content: string }> = [];
+
+  for (const message of history) {
+    switch (message.getRole()) {
+      case "system":
+        // For MiniMax Anthropic API, system is sent separately
+        break;
+      case "user":
+        messages.push({ role: "user", content: message.getText() });
+        break;
+      case "assistant":
+        messages.push({ role: "assistant", content: message.getText() });
+        break;
+      case "tool":
+        // Tool results not handled in this simplified version
+        break;
+    }
+  }
+
+  // Extract system prompt if present
+  const systemMessages = history.filter(m => m.getRole() === "system");
+  const systemPrompt = systemMessages.length > 0 ? systemMessages[0].getText() : undefined;
+
+  const baseUrl = overrideBaseUrl || "https://api.minimax.io/anthropic";
+  const url = `${baseUrl}/v1/messages`;
+
+  const requestBody: Record<string, unknown> = {
+    model,
+    messages,
+    stream: true,
+    max_tokens: 4096,
+  };
+
+  if (systemPrompt) {
+    requestBody.system = systemPrompt;
+  }
+
+  const response = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-api-key": apiKey,
+      "anthropic-version": "2023-06-01",
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify(requestBody),
+  });
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new Error(`MiniMax API error: ${response.status} - ${errorText}`);
+  }
+
+  for await (const _ of miniMaxStream(response, ctl)) {
+    // consume the generator
+  }
+}
+
+/* -------------------------------------------------------------------------- */
 /*                                     API                                    */
 /* -------------------------------------------------------------------------- */
 
@@ -199,6 +340,14 @@ export async function generate(ctl: GeneratorController, history: Chat) {
   const provider = config.get("provider");
   const model = config.get("model");
   const globalConfig = ctl.getGlobalPluginConfig(globalConfigSchematics);
+
+  /* Handle MiniMax separately - it uses Anthropic's /v1/messages path */
+  if (provider === "minimax") {
+    const apiKey = globalConfig.get("minimaxApiKey");
+    const overrideBaseUrl = globalConfig.get("overrideBaseUrl");
+    await generateMiniMax(ctl, history, apiKey, model, overrideBaseUrl);
+    return;
+  }
 
   /* 1. Setup client & payload */
   const openai = createOpenAI(globalConfig, provider);
