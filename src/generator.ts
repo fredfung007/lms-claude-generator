@@ -8,10 +8,6 @@ import {
 } from "openai/resources/index";
 import { configSchematics, globalConfigSchematics } from "./config";
 
-/** MiniMax API endpoint */
-const MINIMAX_BASE_URL = "https://api.minimax.io";
-const MINIMAX_CHAT_PATH = "/v1/text/chatcompletion_v2";
-
 /* -------------------------------------------------------------------------- */
 /*                                   Types                                    */
 /* -------------------------------------------------------------------------- */
@@ -195,126 +191,6 @@ async function consumeStream(stream: AsyncIterable<any>, ctl: GeneratorControlle
 }
 
 /* -------------------------------------------------------------------------- */
-/*                               MiniMax handler                               */
-/* -------------------------------------------------------------------------- */
-
-interface MiniMaxMessage {
-  role: "system" | "user" | "assistant";
-  content: string;
-}
-
-interface MiniMaxChunk {
-  id?: string;
-  choices?: Array<{
-    delta?: {
-      content?: string;
-    };
-    finish_reason?: string;
-  }>;
-}
-
-async function* miniMaxStreamToGenerator(
-  response: Response,
-  ctl: GeneratorController,
-): AsyncGenerator<void, void, unknown> {
-  const reader = response.body?.getReader();
-  if (!reader) {
-    throw new Error("No response body");
-  }
-
-  const decoder = new TextDecoder();
-  let buffer = "";
-
-  ctl.onAborted(() => {
-    reader.cancel();
-  });
-
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split("\n");
-      buffer = lines.pop() ?? "";
-
-      for (const line of lines) {
-        if (line.startsWith("data: ")) {
-          const data = line.slice(6);
-          if (data === "[DONE]") {
-            console.info("MiniMax stream completed");
-            return;
-          }
-          try {
-            const chunk: MiniMaxChunk = JSON.parse(data);
-            const content = chunk.choices?.[0]?.delta?.content;
-            if (content) {
-              ctl.fragmentGenerated(content);
-            }
-          } catch (e) {
-            console.warn("Failed to parse MiniMax chunk:", data);
-          }
-        }
-      }
-    }
-  } finally {
-    reader.releaseLock();
-  }
-}
-
-async function generateMiniMax(
-  ctl: GeneratorController,
-  history: Chat,
-  apiKey: string,
-  model: string,
-  overrideBaseUrl: string,
-) {
-  const messages: MiniMaxMessage[] = [];
-
-  for (const message of history) {
-    switch (message.getRole()) {
-      case "system":
-        messages.push({ role: "system", content: message.getText() });
-        break;
-      case "user":
-        messages.push({ role: "user", content: message.getText() });
-        break;
-      case "assistant":
-        messages.push({ role: "assistant", content: message.getText() });
-        break;
-      case "tool":
-        // MiniMax may not support tool calls in the same way
-        break;
-    }
-  }
-
-  const baseUrl = overrideBaseUrl || MINIMAX_BASE_URL;
-  const url = `${baseUrl}${MINIMAX_CHAT_PATH}`;
-
-  const response = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model,
-      messages,
-      stream: true,
-    }),
-  });
-
-  if (!response.ok) {
-    const errorText = await response.text();
-    throw new Error(`MiniMax API error: ${response.status} - ${errorText}`);
-  }
-
-  for await (const _ of miniMaxStreamToGenerator(response, ctl)) {
-    // consume the generator
-  }
-}
-
-/* -------------------------------------------------------------------------- */
 /*                                     API                                    */
 /* -------------------------------------------------------------------------- */
 
@@ -323,14 +199,6 @@ export async function generate(ctl: GeneratorController, history: Chat) {
   const provider = config.get("provider");
   const model = config.get("model");
   const globalConfig = ctl.getGlobalPluginConfig(globalConfigSchematics);
-
-  /* Handle MiniMax separately since it has a different API */
-  if (provider === "minimax") {
-    const apiKey = globalConfig.get("minimaxApiKey");
-    const overrideBaseUrl = globalConfig.get("overrideBaseUrl");
-    await generateMiniMax(ctl, history, apiKey, model, overrideBaseUrl);
-    return;
-  }
 
   /* 1. Setup client & payload */
   const openai = createOpenAI(globalConfig, provider);

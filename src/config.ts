@@ -6,7 +6,7 @@ const providerOptions = [
   { value: "openai", displayName: "OpenAI" },
   { value: "anthropic", displayName: "Anthropic" },
   { value: "minimax", displayName: "MiniMax" },
-] as const;
+];
 
 const openAIModels = [
   { value: "gpt-4.1-2025-04-14", displayName: "GPT-4.1" },
@@ -19,10 +19,13 @@ const anthropicModels = [
 ];
 
 const minimaxModels = [
-  { value: "M2-her", displayName: "M2-her" },
-  { value: "M2.7", displayName: "M2.7" },
-  { value: "M2.5", displayName: "M2.5" },
-  { value: "M2.1", displayName: "M2.1" },
+  { value: "MiniMax-M2.7", displayName: "MiniMax-M2.7" },
+  { value: "MiniMax-M2.7-highspeed", displayName: "MiniMax-M2.7-highspeed" },
+  { value: "MiniMax-M2.5", displayName: "MiniMax-M2.5" },
+  { value: "MiniMax-M2.5-highspeed", displayName: "MiniMax-M2.5-highspeed" },
+  { value: "MiniMax-M2.1", displayName: "MiniMax-M2.1" },
+  { value: "MiniMax-M2.1-highspeed", displayName: "MiniMax-M2.1-highspeed" },
+  { value: "MiniMax-M2", displayName: "MiniMax-M2" },
 ];
 
 const allModels = [...openAIModels, ...anthropicModels, ...minimaxModels];
