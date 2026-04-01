@@ -234,6 +234,7 @@ async function* miniMaxStream(
   const decoder = new TextDecoder();
   let buffer = "";
   let currentToolCall: { name: string | null; id: string | null; input: string } | null = null;
+  let inThinkingBlock = false;
 
   ctl.onAborted(() => {
     reader.cancel();
@@ -282,9 +283,23 @@ async function* miniMaxStream(
                 if (chunk.content_block.name) {
                   ctl.toolCallGenerationNameReceived(chunk.content_block.name);
                 }
+              } else if (chunk.content_block?.type === "thinking") {
+                // Start of thinking block - emit start tag
+                inThinkingBlock = true;
+                ctl.fragmentGenerated("<think>", { reasoningType: "reasoningStartTag" });
+              } else if (chunk.content_block?.type === "text") {
+                // Start of text block - if we were in thinking, end it
+                if (inThinkingBlock) {
+                  ctl.fragmentGenerated("</think>", { reasoningType: "reasoningEndTag" });
+                  inThinkingBlock = false;
+                }
               }
             } else if (chunk.type === "content_block_delta") {
-              if (chunk.delta?.text) {
+              if (chunk.delta?.thinking) {
+                // Thinking content
+                ctl.fragmentGenerated(chunk.delta.thinking, { reasoningType: "reasoning" });
+              } else if (chunk.delta?.text) {
+                // Text content
                 ctl.fragmentGenerated(chunk.delta.text);
               } else if (chunk.delta?.input && currentToolCall) {
                 currentToolCall.input += chunk.delta.input;
