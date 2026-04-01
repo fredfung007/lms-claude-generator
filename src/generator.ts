@@ -36,14 +36,14 @@ function createOpenAI(
 
   if (provider === "minimax") {
     baseURL = overrideBaseUrl || "https://api.minimax.io/anthropic";
-    apiKey = globalConfig.get("minimaxApiKey");
+    apiKey = globalConfig.get("minimax.apiKey");
   } else if (provider === "openai") {
     baseURL = overrideBaseUrl || "https://api.openai.com/v1";
-    apiKey = globalConfig.get("openaiApiKey");
+    apiKey = globalConfig.get("openai.apiKey");
   } else {
     // anthropic (default)
     baseURL = overrideBaseUrl || "https://api.anthropic.com/v1";
-    apiKey = globalConfig.get("anthropicApiKey");
+    apiKey = globalConfig.get("anthropic.apiKey");
   }
 
   return new OpenAI({
@@ -421,12 +421,12 @@ async function generateMiniMax(
 export async function generate(ctl: GeneratorController, history: Chat) {
   const config = ctl.getPluginConfig(configSchematics);
   const provider = config.get("provider");
-  const model = config.get("model");
+  const model = config.get(`${provider}.model`);
   const globalConfig = ctl.getGlobalPluginConfig(globalConfigSchematics);
 
   /* Handle MiniMax separately - it uses Anthropic's /v1/messages path */
   if (provider === "minimax") {
-    const apiKey = globalConfig.get("minimaxApiKey");
+    const apiKey = globalConfig.get("minimax.apiKey");
     const overrideBaseUrl = globalConfig.get("overrideBaseUrl");
     await generateMiniMax(ctl, history, apiKey, model, overrideBaseUrl);
     return;
