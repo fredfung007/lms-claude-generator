@@ -19,13 +19,10 @@ const anthropicModels = [
 ];
 
 const minimaxModels = [
-  { value: "MiniMax-M2.7", displayName: "MiniMax-M2.7" },
-  { value: "MiniMax-M2.7-highspeed", displayName: "MiniMax-M2.7 Highspeed" },
-  { value: "MiniMax-M2.5", displayName: "MiniMax-M2.5" },
-  { value: "MiniMax-M2.5-highspeed", displayName: "MiniMax-M2.5 Highspeed" },
-  { value: "MiniMax-M2.1", displayName: "MiniMax-M2.1" },
-  { value: "MiniMax-M2.1-highspeed", displayName: "MiniMax-M2.1 Highspeed" },
-  { value: "MiniMax-M2", displayName: "MiniMax-M2" },
+  { value: "M2-her", displayName: "M2-her" },
+  { value: "M2.7", displayName: "M2.7" },
+  { value: "M2.5", displayName: "M2.5" },
+  { value: "M2.1", displayName: "M2.1" },
 ];
 
 const allModels = [...openAIModels, ...anthropicModels, ...minimaxModels];
