@@ -274,11 +274,13 @@ async function generateMiniMax(
 ) {
   // Build messages in Anthropic format
   const messages: Array<{ role: string; content: string }> = [];
+  let systemPrompt: string | undefined;
 
   for (const message of history) {
     switch (message.getRole()) {
       case "system":
         // For MiniMax Anthropic API, system is sent separately
+        systemPrompt = message.getText();
         break;
       case "user":
         messages.push({ role: "user", content: message.getText() });
@@ -291,10 +293,6 @@ async function generateMiniMax(
         break;
     }
   }
-
-  // Extract system prompt if present
-  const systemMessages = history.filter(m => m.getRole() === "system");
-  const systemPrompt = systemMessages.length > 0 ? systemMessages[0].getText() : undefined;
 
   const baseUrl = overrideBaseUrl || "https://api.minimax.io/anthropic";
   const url = `${baseUrl}/v1/messages`;
